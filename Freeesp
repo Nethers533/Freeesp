@@ -1,0 +1,168 @@
+--[[
+    Free ESP Script
+    Made by Nethers
+--]]
+
+-- Rayfield UI
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+	Name = "Free ESP Script",
+	LoadingTitle = "Free ESP Script Loading...",
+	LoadingSubtitle = "Made by Nethers",
+	ConfigurationSaving = { Enabled = false }
+})
+
+local Tab = Window:CreateTab("ESP", 4483362458)
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local ESPEnabled = false
+local ESPObjects = {}
+local RED = Color3.fromRGB(255,0,0)
+
+-- ESP creation
+local function CreateESP(player)
+	if player == LocalPlayer then return end
+
+	local box = Drawing.new("Square")
+	box.Thickness = 1
+	box.Color = RED
+	box.Filled = false
+	box.Visible = false
+
+	local name = Drawing.new("Text")
+	name.Size = 13
+	name.Color = RED
+	name.Center = true
+	name.Outline = true
+	name.Visible = false
+
+	local tracer = Drawing.new("Line")
+	tracer.Color = RED
+	tracer.Thickness = 1
+	tracer.Visible = false
+
+	local skeleton = {}
+	for _, partName in pairs({"Head","UpperTorso","LowerTorso","LeftUpperArm","LeftLowerArm","RightUpperArm","RightLowerArm","LeftUpperLeg","LeftLowerLeg","RightUpperLeg","RightLowerLeg"}) do
+		local line = Drawing.new("Line")
+		line.Color = RED
+		line.Thickness = 1
+		line.Visible = false
+		skeleton[partName] = line
+	end
+
+	ESPObjects[player] = {box=box, name=name, tracer=tracer, skeleton=skeleton}
+end
+
+local function RemoveESP(player)
+	if ESPObjects[player] then
+		for _, v in pairs(ESPObjects[player]) do
+			if type(v) == "table" then
+				for _, line in pairs(v) do
+					line:Remove()
+				end
+			else
+				v:Remove()
+			end
+		end
+		ESPObjects[player] = nil
+	end
+end
+
+for _, p in pairs(Players:GetPlayers()) do
+	CreateESP(p)
+end
+
+Players.PlayerAdded:Connect(CreateESP)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+-- Skeleton connections
+local SkeletonConnections = {
+	Head = "UpperTorso",
+	UpperTorso = {"LeftUpperArm","RightUpperArm","LowerTorso"},
+	LowerTorso = {"LeftUpperLeg","RightUpperLeg"},
+	LeftUpperArm = "LeftLowerArm",
+	RightUpperArm = "RightLowerArm",
+	LeftUpperLeg = "LeftLowerLeg",
+	RightUpperLeg = "RightLowerLeg",
+}
+
+-- Render loop
+RunService.RenderStepped:Connect(function()
+	for player, drawings in pairs(ESPObjects) do
+		local char = player.Character
+		if not char then continue end
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if not hrp then continue end
+
+		if ESPEnabled then
+			local pos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+			if onScreen then
+				-- Box
+				local size = Vector2.new(2000 / pos.Z, 3000 / pos.Z)
+				drawings.box.Size = size
+				drawings.box.Position = Vector2.new(pos.X - size.X / 2, pos.Y - size.Y / 2)
+				drawings.box.Visible = true
+
+				-- Name
+				drawings.name.Text = player.Name
+				drawings.name.Position = Vector2.new(pos.X, pos.Y - size.Y / 2 - 14)
+				drawings.name.Visible = true
+
+				-- Tracer
+				drawings.tracer.From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+				drawings.tracer.To = Vector2.new(pos.X, pos.Y)
+				drawings.tracer.Visible = true
+
+				-- Skeleton
+				for partName, line in pairs(drawings.skeleton) do
+					local part = char:FindFirstChild(partName)
+					if not part then 
+						line.Visible = false
+						continue
+					end
+					local startPos = Camera:WorldToViewportPoint(part.Position)
+					local connections = SkeletonConnections[partName]
+					if type(connections) ~= "table" then connections = {connections} end
+					for _, connName in pairs(connections) do
+						local connPart = char:FindFirstChild(connName)
+						if connPart then
+							local endPos = Camera:WorldToViewportPoint(connPart.Position)
+							line.From = Vector2.new(startPos.X, startPos.Y)
+							line.To = Vector2.new(endPos.X, endPos.Y)
+							line.Visible = true
+						end
+					end
+				end
+			else
+				drawings.box.Visible = false
+				drawings.name.Visible = false
+				drawings.tracer.Visible = false
+				for _, line in pairs(drawings.skeleton) do
+					line.Visible = false
+				end
+			end
+		else
+			drawings.box.Visible = false
+			drawings.name.Visible = false
+			drawings.tracer.Visible = false
+			for _, line in pairs(drawings.skeleton) do
+				line.Visible = false
+			end
+		end
+	end
+end)
+
+-- Rayfield Toggle
+Tab:CreateToggle({
+	Name = "ESP",
+	CurrentValue = false,
+	Callback = function(Value)
+		ESPEnabled = Value
+	end
+})
